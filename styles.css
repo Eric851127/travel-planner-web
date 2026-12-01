@@ -40,3 +40,14 @@
   .nearby-option .row { flex-wrap: wrap; }
 }
 .preview-banner { background: #fff3ce; color: #604300; font-size: 13px; text-align: center; padding: 10px 16px; border-bottom: 1px solid #e8d79e; }
+
+/* Compact, mobile-friendly travel insurance reference. */
+.p8-insurance details{border-top:1px solid var(--line)}
+.p8-insurance summary{cursor:pointer;min-height:44px;padding:12px 0;font-weight:700}
+.p8-insurance summary:focus-visible,.p8-insurance a:focus-visible{outline:3px solid #1f6feb;outline-offset:2px}
+.p8-insurance dl{margin:0 0 16px}
+.p8-insurance dt{font-weight:700;margin:12px 0 3px}
+.p8-insurance dd{margin:0;line-height:1.6}
+.p8-insurance p{line-height:1.6}
+.p8-insurance-links{display:flex;flex-wrap:wrap;gap:2px 16px}
+.p8-insurance-links a{display:inline-flex;align-items:center;min-height:44px}

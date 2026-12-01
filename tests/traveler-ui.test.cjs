@@ -132,3 +132,30 @@ test('shared-parent bundle choices remain ours-only in Today Trip and Map',async
  }
  x.dom.window.close();
 });
+test('More exposes public claims guidance without needing travel data or collecting documents',async()=>{
+ const x=setup();
+ x.run("api=async()=>{throw new Error('disconnected')}");
+ x.w.document.querySelector('[data-view="more"]').click();await flush();
+ const card=x.app.querySelector('.p8-insurance');
+ assert.equal(card.querySelector('h2').textContent,'保險與理賠');
+ assert.match(card.textContent,/車票出站前先拍照/);
+ assert.equal(card.querySelector('details').open,false);
+ card.querySelector('summary').click();
+ assert.equal(card.querySelector('details').open,true);
+ assert.equal(card.querySelectorAll('[lang="ja"]').length,4);
+ assert.equal(card.querySelectorAll('form,input,iframe').length,0);
+ assert.equal(card.querySelectorAll('a[href^="https://"]').length,5);
+ assert.ok(card.querySelector('a[href="tel:+886225636292"]'));
+ assert.doesNotMatch(card.textContent,/PD1|6,000|12,000|JL141/);
+ assert.ok(x.app.querySelector('#openTripMap'));
+ x.dom.window.close();
+});
+test('production points to updated insurance assets and caches their exact versions',()=>{
+ const index=fs.readFileSync(path.join(root,'index.html'),'utf8');
+ const sw=fs.readFileSync(path.join(root,'sw.js'),'utf8');
+ for(const asset of ['p8.js','styles.css']){
+  const version=index.match(new RegExp(asset.replace('.','\\.')+'\\?v=insurance-[0-9]+'))?.[0];
+  assert.ok(version,asset);
+  assert.ok(sw.includes("'./"+version+"'"),asset);
+ }
+});
