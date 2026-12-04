@@ -159,3 +159,30 @@ test('production points to updated insurance assets and caches their exact versi
   assert.ok(sw.includes("'./"+version+"'"),asset);
  }
 });
+
+test('failed supplemental reads do not blank the route or imply no booking',async()=>{
+ const x=setup();
+ try{
+  x.run("const originalTestApi=api;api=async (resource,...args)=>{if(['transport','hotels'].includes(resource))throw new Error('unavailable');return originalTestApi(resource,...args)};");
+  await x.run('renderCurrent()');
+  assert.equal(x.app.querySelectorAll('.today-stop-number').length,2);
+  assert.match(x.app.textContent,/資料暫時讀不到/);
+  assert.match(x.app.textContent,/今晚的住宿資料暫時讀不到/);
+  assert.doesNotMatch(x.app.textContent,/尚未設定住宿/);
+  assert.ok(x.app.querySelector('#retryBtn'));
+ } finally { x.dom.window.close(); }
+});
+
+test('critical itinerary failure is explicit and has retry without clearing sign-in or source',async()=>{
+ const x=setup();
+ try{
+  x.w.localStorage.setItem('travelPlanner.apiBase.v1','test-source');
+  x.w.localStorage.setItem('travelPlanner.p9Session.v1','test-session');
+  x.run("api=async()=>{throw Object.assign(new Error('fixture'),{code:'TRAVELER_OFFLINE'})};");
+  await x.run('renderCurrent()');
+  assert.match(x.app.textContent,/目前沒有網路/);
+  assert.ok(x.app.querySelector('#retryBtn'));
+  assert.equal(x.w.localStorage.getItem('travelPlanner.apiBase.v1'),'test-source');
+  assert.equal(x.w.localStorage.getItem('travelPlanner.p9Session.v1'),'test-session');
+ } finally { x.dom.window.close(); }
+});
