@@ -24,8 +24,8 @@
     const cacheKey = resource + '?' + new URLSearchParams(scopedParams).toString();
     if (!force && state.cache.has(cacheKey)) return state.cache.get(cacheKey);
 
-    const json = await jsonp(url, 18000);
-    if (!json || !json.success) throw new Error(json?.error?.message || 'API 發生錯誤');
+    const json = await window.TRAVEL_PLANNER_NETWORK.read(url, 18000);
+    if (!json || !json.success) throw Object.assign(new Error('旅程資料服務暫時無法回應'),{code:'TRAVELER_SERVICE'});
     state.cache.set(cacheKey, json.data);
     return json.data;
   };
@@ -46,9 +46,19 @@
       if (state.view === 'map') return await renderMap(force);
       return renderMore();
     } catch (e) {
-      app.innerHTML = `<div class="card error"><div>載入失敗：${esc(e.message)}</div><button id="retryBtn" class="retry-button" type="button">重新嘗試</button></div>`;
+      showTravelerError(e);
     }
   };
+
+  function showTravelerError(error) {
+    const code = error?.code;
+    const detail = code === 'TRAVELER_OFFLINE'
+      ? '目前沒有網路。可以先用已儲存的離線行程表。'
+      : code === 'TRAVELER_ACCESS'
+        ? 'Google 沒有開放這個資料來源的讀取權限。請確認目前使用的旅程資料來源。'
+        : '暫時讀不到旅程資料。請確認網路後重試，不需要先登入 Google。';
+    app.innerHTML = `<div class="card error" role="alert"><strong>暫時無法載入行程</strong><p>${detail}</p><button id="retryBtn" class="retry-button" type="button">重新載入</button></div>`;
+  }
 
   function clearRuntimeCaches() {
     state.cache.clear();
@@ -62,7 +72,7 @@
       .then(action)
       .catch(error => {
         console.error('Traveler interaction failed', error);
-        failed(error);
+        showTravelerError(error);
       });
     return interactionQueue;
   }
@@ -81,7 +91,7 @@
         scheduleInteraction(async () => {
           state.__dateSelectedByUser = true;
           state.date = nextDate;
-          await renderToday(false);
+          await renderCurrent(false);
         });
       };
     });
@@ -94,7 +104,7 @@
         scheduleInteraction(async () => {
           state.__dateSelectedByUser = true;
           state.date = nextDate;
-          await renderToday(false);
+          await renderCurrent(false);
         });
       };
     }
@@ -121,7 +131,7 @@
         scheduleInteraction(async () => {
           state.group = nextGroup;
           localStorage.setItem(TODAY_GROUP_KEY, nextGroup);
-          await renderToday(false);
+          await renderCurrent(false);
         });
       };
     });
@@ -171,7 +181,7 @@
     version: 'Phase C + P16.1 2026-09-05',
     apiContract: 'query-resource',
     dateStrategy: 'smart-trip-date',
-    transport: 'jsonp',
+    transport: 'anonymous-json',
     interactionOwner: 'p16-runtime-core.js'
   });
 
