@@ -150,11 +150,28 @@
       pageTitle.textContent='今日';loading();currentGroup();await ensureDates(force);
       if(!state.dates.length){app.innerHTML='<div class="card empty">目前沒有行程日期。</div>';return;}
       const group=groupFilterValue();
-      const [items,transports,hotels,places,flights]=await Promise.all([api('itinerary',{date:state.date,group},force),api('transport',{date:state.date,group},force),api('hotels',{group},force),api('places',{},force),api('flights',{date:state.date,group},force),window.TRAVEL_PLANNER_PLACE_MEMOS?window.TRAVEL_PLANNER_PLACE_MEMOS.load(force):Promise.resolve([]),window.TRAVEL_PLANNER_OPTIONS.load(force)]);
+      const missing=[];
+      const supplemental=async(label,read)=>{
+        try{return await read();}
+        catch(_){if(label)missing.push(label);return [];}
+      };
+      const date=state.date;
+      const [items,transports,hotels,places,flights]=await Promise.all([
+        api('itinerary',{date,group},force),
+        supplemental('交通',()=>api('transport',{date,group},force)),
+        supplemental('住宿',()=>api('hotels',{group},force)),
+        supplemental('地點與導航',()=>api('places',{},force)),
+        supplemental('航班',()=>api('flights',{date,group},force)),
+        supplemental('',()=>window.TRAVEL_PLANNER_PLACE_MEMOS?.load(force)),
+        supplemental('',()=>window.TRAVEL_PLANNER_OPTIONS.load(force))
+      ]);
+      const unavailable=missing.length
+        ? `<div class="card" role="status">以下資料暫時讀不到：${missing.map(esc).join('、')}。行程主線仍可查看。 <button id="retryBtn" class="retry-button" type="button">重新載入</button></div>`
+        : '';
       const placeById=new Map(places.map(p=>[p.id,p]));activePlaceById=placeById;
       const options=window.TRAVEL_PLANNER_OPTIONS.resolve(items,places,state.group);
       const stops=itineraryStops(items,placeById),tonight=activeHotels(hotels,state.date);
-      app.innerHTML=`<section class="section today-controls">${dateNav()}${todayGroupFilters()}</section>${mobilityHtml(flights,transports,placeById)}<section class="section"><h2>今日主線</h2>${routeHtml(stops,transports,options)}</section><details id="todayMapDetails" class="section map-section card"><summary>今日地圖 <span class="meta">展開查看位置</span></summary><div class="map-heading-row"><h2>今日地圖</h2><span class="badge">${esc(groupDisplayName(currentGroup()))}</span></div><div style="position:relative"><div id="todayTravelMap" class="travel-map today-travel-map" aria-label="今日行程地圖"></div><button id="todayMapEnter" type="button" style="position:absolute;left:50%;bottom:14px;z-index:5;transform:translateX(-50%);border:1px solid rgba(0,0,0,.08);border-radius:999px;background:rgba(255,255,255,.94);box-shadow:0 4px 16px rgba(20,24,35,.16);padding:10px 16px;color:#16181d;font-weight:800;white-space:nowrap">點一下操作地圖</button><button id="todayMapDone" type="button" hidden style="position:absolute;right:12px;top:12px;z-index:5;border:1px solid rgba(0,0,0,.08);border-radius:999px;background:rgba(255,255,255,.96);box-shadow:0 4px 16px rgba(20,24,35,.16);padding:9px 14px;color:#1f6feb;font-weight:800">完成</button></div></details><section class="section"><h2>今晚住宿</h2>${hotelsHtml(tonight,placeById)}</section>`;
+      app.innerHTML=`<section class="section today-controls">${dateNav()}${todayGroupFilters()}</section>${unavailable}${mobilityHtml(flights,transports,placeById)}<section class="section"><h2>今日主線</h2>${routeHtml(stops,transports,options)}</section><details id="todayMapDetails" class="section map-section card"><summary>今日地圖 <span class="meta">展開查看位置</span></summary><div class="map-heading-row"><h2>今日地圖</h2><span class="badge">${esc(groupDisplayName(currentGroup()))}</span></div><div style="position:relative"><div id="todayTravelMap" class="travel-map today-travel-map" aria-label="今日行程地圖"></div><button id="todayMapEnter" type="button" style="position:absolute;left:50%;bottom:14px;z-index:5;transform:translateX(-50%);border:1px solid rgba(0,0,0,.08);border-radius:999px;background:rgba(255,255,255,.94);box-shadow:0 4px 16px rgba(20,24,35,.16);padding:10px 16px;color:#16181d;font-weight:800;white-space:nowrap">點一下操作地圖</button><button id="todayMapDone" type="button" hidden style="position:absolute;right:12px;top:12px;z-index:5;border:1px solid rgba(0,0,0,.08);border-radius:999px;background:rgba(255,255,255,.96);box-shadow:0 4px 16px rgba(20,24,35,.16);padding:9px 14px;color:#1f6feb;font-weight:800">完成</button></div></details><section class="section"><h2>今晚住宿</h2>${missing.includes('住宿')?'<div class="card empty">今晚的住宿資料暫時讀不到。</div>':hotelsHtml(tonight,placeById)}</section>`;
       bindDateControls();bindTodayGroupFilters();
       const mapDetails=document.getElementById('todayMapDetails');
       const mapNode=document.getElementById('todayTravelMap');
