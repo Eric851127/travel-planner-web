@@ -1,4 +1,4 @@
-const CACHE_NAME = 'travel-planner-insurance-20261201';
+const CACHE_NAME = 'travel-planner-connection-20261204';
 const APP_SHELL = [
   './',
   './index.html',
@@ -10,11 +10,14 @@ const APP_SHELL = [
   './p7maps-shared.js',
   './p7map.js',
   './p7network.js',
+  './p7network.js?v=traveler-connection-20261204',
   './p7today.js',
+  './p7today.js?v=traveler-connection-20261204',
   './p8.js',
   './p8.js?v=insurance-20261201',
   './p14-place-memos-traveler.js',
   './p16-runtime-core.js',
+  './p16-runtime-core.js?v=traveler-connection-20261204',
   './nearby-options.js',
   './nearby-options-data.js',
   './itinerary-ui.js',
