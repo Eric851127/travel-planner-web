@@ -1,42 +1,57 @@
-/* Traveler resilient JSONP transport. Resource API ownership lives in p16-runtime-core.js. */
+/* Traveler reads its existing read-only API as JSON, without Google account cookies. */
 (function () {
-  const REQUEST_TIMEOUT_MS = 20000;
+  'use strict';
+  const REQUEST_TIMEOUT_MS = 18000;
+  const connectionError = (code, message) => Object.assign(new Error(message), {code});
 
-  function resilientJsonp(url, timeoutMs = REQUEST_TIMEOUT_MS) {
-    return new Promise((resolve, reject) => {
-      const callbackName = '__travelPlannerP77_' + Date.now() + '_' + Math.random().toString(36).slice(2);
-      const script = document.createElement('script');
-      let settled = false;
-      const timer = setTimeout(() => cleanup(new Error('API 請求逾時')), timeoutMs);
-
-      function cleanup(error, data) {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        try { delete window[callbackName]; } catch (_) { window[callbackName] = undefined; }
-        script.remove();
-        error ? reject(error) : resolve(data);
+  async function fetchOnce(url, timeoutMs) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(url, {
+        method: 'GET',
+        mode: 'cors',
+        credentials: 'omit',
+        redirect: 'follow',
+        cache: 'no-store',
+        signal: controller.signal
+      });
+      if (!response.ok) {
+        if ([401,403].includes(response.status)) throw connectionError('TRAVELER_ACCESS','Google 拒絕讀取旅程資料');
+        if (response.status < 500 && response.status !== 429) throw connectionError('TRAVELER_RESPONSE','資料服務回應異常');
+        throw connectionError('TRAVELER_NETWORK','暫時無法連上資料服務');
       }
-
-      window[callbackName] = data => cleanup(null, data);
-      const requestUrl = new URL(url.toString());
-      requestUrl.searchParams.set('callback', callbackName);
-      requestUrl.searchParams.set('_p77', Date.now().toString());
-      script.src = requestUrl.toString();
-      script.async = true;
-      script.onerror = () => cleanup(new Error('API 載入失敗'));
-      document.head.appendChild(script);
-    });
+      if (!(response.headers.get('Content-Type') || '').toLowerCase().includes('application/json')) {
+        throw connectionError('TRAVELER_RESPONSE','Google 沒有回傳行程資料');
+      }
+      const payload = await response.json();
+      if (!payload || typeof payload.success !== 'boolean') {
+        throw connectionError('TRAVELER_RESPONSE','資料服務回應異常');
+      }
+      return payload;
+    } catch (error) {
+      if (String(error?.code || '').startsWith('TRAVELER_')) throw error;
+      throw connectionError('TRAVELER_NETWORK','暫時無法連上資料服務');
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
-  try {
-    jsonp = resilientJsonp;
-    window.TRAVEL_PLANNER_NETWORK = Object.freeze({
-      version: 'Phase C 2026-09-05',
-      timeoutMs: REQUEST_TIMEOUT_MS,
-      transport: 'jsonp'
-    });
-  } catch (error) {
-    console.error('Traveler network transport failed', error);
+  async function readTravelerJson(value, timeoutMs = REQUEST_TIMEOUT_MS) {
+    if (navigator.onLine === false) throw connectionError('TRAVELER_OFFLINE','目前沒有網路連線');
+    const url = new URL(value);
+    url.searchParams.delete('callback');
+    const firstBudget = Math.max(1, Math.floor(timeoutMs / 2));
+    try {
+      return await fetchOnce(url,firstBudget);
+    } catch (error) {
+      if (error.code !== 'TRAVELER_NETWORK' || navigator.onLine === false) throw error;
+      return fetchOnce(url,Math.max(1,timeoutMs-firstBudget));
+    }
   }
+
+  window.TRAVEL_PLANNER_NETWORK = Object.freeze({
+    version: '2026-12-04', timeoutMs: REQUEST_TIMEOUT_MS, transport: 'anonymous-json',
+    read: readTravelerJson
+  });
 })();
